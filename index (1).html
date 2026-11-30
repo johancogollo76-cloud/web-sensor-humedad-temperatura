@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Monitor DHT11</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232d9bd6'/%3E%3Cpath d='M8 9h16M8 14h16M8 19h16M8 24h16' stroke='%23d9f0fb' stroke-width='2' stroke-dasharray='2 2.5'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&display=swap">
+<style>
+:root{
+  --paper:#e8f0f4;--panel:#fbfdfe;--ink:#0d2738;--soft:#47627a;--line:#c5d6e0;
+  --deep:#124f73;--on:#fff;--hot:#e23d28;--cool:#1f95d4;
+  --ok:#17875c;--warn:#c98a1b;--bad:#cf3a2d;--grid:rgba(45,155,214,.13);
+  --glass:#f2f9fd;--edge:#7da4ba;
+  color-scheme:light dark;
+}
+@media(prefers-color-scheme:dark){:root{
+  --paper:#0a1822;--panel:#10242f;--ink:#e3f0f7;--soft:#8eaabb;--line:#244357;
+  --deep:#46b0e6;--on:#06202e;--hot:#ff6b55;--cool:#4db8ef;
+  --ok:#3ccf95;--warn:#e8a54a;--bad:#ff7b6e;--grid:rgba(70,176,230,.10);
+  --glass:#0c1e29;--edge:#4b7189;
+}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 'Bricolage Grotesque',system-ui,'Segoe UI',Roboto,sans-serif}
+.app{max-width:1000px;margin:0 auto;padding:20px clamp(16px,3vw,32px) 40px}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:14px 20px;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:14px}
+.brand svg{width:44px;height:44px;flex:none}
+h1{margin:0;font-size:1.6rem;line-height:1.1;font-weight:750;letter-spacing:-.02em}
+.brand p{margin:2px 0 0;color:var(--soft);font-size:.95rem}
+.conn{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.status{display:flex;align-items:center;gap:10px;font-weight:650;font-size:1.05rem}
+.dot{width:12px;height:12px;border-radius:50%;background:var(--soft);flex:none}
+.dot.ok{background:var(--ok);animation:pulse 2s ease-out infinite}
+.dot.wait{background:var(--warn)}.dot.bad{background:var(--bad)}
+@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--ok) 55%,transparent)}100%{box-shadow:0 0 0 10px transparent}}
+.btn{font:inherit;font-weight:650;padding:.65em 1.2em;border-radius:10px;border:1.5px solid var(--deep);background:var(--deep);color:var(--on);cursor:pointer}
+.btn.ghost{background:transparent;color:var(--deep)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn:focus-visible{outline:3px solid var(--cool);outline-offset:2px}
+.detail{margin:14px 0 18px;color:var(--soft);min-height:1.5em;max-width:70ch}
+.bench{background-color:var(--panel);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:24px 24px;border:1px solid var(--line);border-radius:22px;padding:26px clamp(16px,3vw,36px) 18px}
+.instruments{display:flex;flex-wrap:wrap;justify-content:space-around;gap:24px 40px}
+.instrument{display:flex;align-items:center;gap:10px}
+.gauge{height:300px;width:auto;aspect-ratio:130/340;flex:none;overflow:visible}
+.gauge .glass{fill:var(--glass);stroke:var(--edge);stroke-width:2}
+.gauge .outline{fill:none;stroke:var(--edge);stroke-width:2;stroke-linecap:round}
+.gauge .base{fill:var(--edge)}
+.gauge line{stroke:var(--edge);stroke-width:1.5}
+.gauge text{font:11px 'Bricolage Grotesque',system-ui,sans-serif;fill:var(--soft)}
+.gauge rect,.gauge line{transition:y .7s cubic-bezier(.3,.8,.3,1),height .7s cubic-bezier(.3,.8,.3,1),transform .7s cubic-bezier(.3,.8,.3,1)}
+#thermo .fill{fill:var(--hot)}
+#hWater{fill:var(--cool);opacity:.85}
+#hSurf{stroke:#fff;stroke-opacity:.7;stroke-width:2}
+.bench.empty .fill,.bench.empty #hWater,.bench.empty #hSurf{opacity:0}
+.readout{min-width:11.5rem}
+.name{color:var(--soft);font-weight:500}
+.value{font-size:clamp(3.4rem,8vw,5.6rem);line-height:1;font-weight:700;letter-spacing:-.035em;font-variant-numeric:tabular-nums;transition:opacity .3s}
+.unit{font-size:.38em;font-weight:500;margin-left:.2em;letter-spacing:0;color:var(--soft)}
+.note{margin-top:.5rem;font-weight:550}
+.bench.stale .value,.bench.stale .note{opacity:.45}
+.range{margin:20px 0 0;text-align:center;color:var(--soft);font-size:.875rem}
+.panel{margin-top:18px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 20px}
+.head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+h2{margin:0;font-size:1.05rem;font-weight:650}
+.legend{display:flex;gap:16px;font-size:.9rem;color:var(--soft)}
+.legend i{display:inline-block;width:18px;height:4px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.chartbox{position:relative;height:250px}
+#chart{position:absolute;inset:0;width:100%;height:100%}
+.foot{margin:14px 2px 0;color:var(--soft);font-size:.875rem;overflow-wrap:anywhere}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#2d9bd6"/><path d="M8 9h16M8 14h16M8 19h16M8 24h16" stroke="#d9f0fb" stroke-width="2" stroke-dasharray="2 2.5"/></svg>
+      <div><h1>Monitor DHT11</h1><p>Temperatura y humedad en vivo desde el ESP32</p></div>
+    </div>
+    <div class="conn">
+      <div class="status" aria-live="polite"><span class="dot" id="dot"></span><span id="title"></span></div>
+      <button class="btn" id="btn">Conectar prototipo</button>
+    </div>
+  </header>
+  <p class="detail" id="detail"></p>
+
+  <section class="bench empty" id="bench" aria-label="Lecturas en vivo">
+    <div class="instruments">
+      <div class="instrument">
+        <svg id="thermo" class="gauge" viewBox="0 0 130 340" role="img" aria-label="Termómetro">
+          <path class="glass" d="M46 265.5V30A14 14 0 0 1 74 30V265.5A30 30 0 1 1 46 265.5Z"/>
+          <g class="fill"><rect id="tMerc" x="53" y="262" width="14" height="30" rx="7"/><circle cx="60" cy="292" r="22"/></g>
+          <g id="tTicks"></g>
+        </svg>
+        <div class="readout">
+          <div class="name">Temperatura</div>
+          <div class="value"><span id="tVal">—</span><span class="unit">°C</span></div>
+          <div class="note" id="tNote">Sin lecturas todavía</div>
+        </div>
+      </div>
+      <div class="instrument">
+        <svg id="hygro" class="gauge" viewBox="0 0 130 340" role="img" aria-label="Cilindro de humedad">
+          <defs><clipPath id="hClip"><path d="M34 20V288A14 14 0 0 0 48 302H72A14 14 0 0 0 86 288V20Z"/></clipPath></defs>
+          <path class="glass" stroke="none" d="M34 20V288A14 14 0 0 0 48 302H72A14 14 0 0 0 86 288V20Z"/>
+          <g clip-path="url(#hClip)"><rect id="hWater" x="30" y="298" width="60" height="14"/><line id="hSurf" x1="34" x2="86" y1="0" y2="0"/></g>
+          <path class="outline" d="M34 20V288A14 14 0 0 0 48 302H72A14 14 0 0 0 86 288V20"/>
+          <rect class="base" x="26" y="302" width="68" height="7" rx="3.5"/>
+          <g id="hTicks"></g>
+        </svg>
+        <div class="readout">
+          <div class="name">Humedad relativa</div>
+          <div class="value"><span id="hVal">—</span><span class="unit">%</span></div>
+          <div class="note" id="hNote">Sin lecturas todavía</div>
+        </div>
+      </div>
+    </div>
+    <p class="range">Rango nominal del DHT11: 0 a 50 °C (±2 °C) y 20 a 90 % de humedad (±5 %)</p>
+  </section>
+
+  <section class="panel">
+    <div class="head">
+      <h2>Últimas lecturas</h2>
+      <div class="legend"><span><i style="background:var(--hot)"></i>Temperatura (°C)</span><span><i style="background:var(--cool)"></i>Humedad (%)</span></div>
+    </div>
+    <div class="chartbox"><canvas id="chart" role="img" aria-label="Gráfica de temperatura y humedad en el tiempo"></canvas></div>
+  </section>
+  <p class="foot" id="foot"></p>
+</div>
+
+<script>
+(()=>{
+const $=id=>document.getElementById(id),BAUD=115200,supported='serial' in navigator;
+const CHIPS={0x10C4:'CP210x',0x1A86:'CH340',0x0403:'FTDI',0x303A:'USB nativo del ESP32'};
+const S={port:null,reader:null,task:null,keep:false,busy:false,buf:'',err:'',note:'',lines:0,errRun:0,got:false,lastAt:0,openAt:0,last:null,line:'',info:'',data:[]};
+const nf=new Intl.NumberFormat('es-CO',{minimumFractionDigits:1,maximumFractionDigits:1});
+const ago=ms=>{const s=Math.round(ms/1000);return s<60?s+' s':Math.floor(s/60)+' min'};
+
+/* ---------- Estados ---------- */
+const TXT={
+  unsupported:()=>['Navegador no compatible','Abre esta página en Google Chrome, Microsoft Edge u Opera desde el portátil. Firefox y Safari no permiten leer el puerto USB.'],
+  idle:()=>['Prototipo desconectado',S.note||'Conecta el ESP32 al portátil con el cable USB y pulsa Conectar prototipo. La primera vez el navegador te pedirá elegir el puerto.'],
+  connecting:()=>['Abriendo el puerto','Un momento.'],
+  error:()=>['No se pudo conectar',S.err],
+  waiting:()=>['Prototipo conectado','Esperando la primera lectura. El DHT11 entrega un dato cada 2 segundos.'],
+  live:()=>['Recibiendo datos','Última lectura hace '+ago(Date.now()-S.lastAt)+'.'],
+  stale:()=>['Sin datos nuevos','Última lectura hace '+ago(Date.now()-S.lastAt)+'. Revisa que el ESP32 siga encendido y el cable DATA en GPIO4.'],
+  sensorfail:()=>['El ESP32 responde, pero el DHT11 no','Solo llegan errores de lectura. Revisa la alimentación (3V3 y GND) y que DATA esté en GPIO4.'],
+  nodata:()=>['Conectado, pero no llegan lecturas','Comprueba que el sketch esté cargado, que use Serial.begin(115200) y que imprima «Temp C: … Humedad %: …».']
+};
+const DOT={unsupported:'',idle:'',connecting:'wait',error:'bad',waiting:'wait',live:'ok',stale:'wait',sensorfail:'wait',nodata:'wait'};
+function state(){
+  if(!supported)return'unsupported';
+  if(S.busy)return'connecting';
+  if(S.err)return'error';
+  if(!S.port)return'idle';
+  if(S.errRun>=2)return'sensorfail';
+  if(S.got)return Date.now()-S.lastAt>7000?'stale':'live';
+  return Date.now()-S.openAt>8000?'nodata':'waiting';
+}
+function ui(){
+  const s=state(),t=TXT[s]();
+  $('dot').className='dot '+DOT[s];$('title').textContent=t[0];$('detail').textContent=t[1];
+  const b=$('btn');b.disabled=!supported||S.busy;
+  b.textContent=S.busy?'Conectando…':S.port?'Desconectar':'Conectar prototipo';
+  b.className='btn'+(S.port?' ghost':'');
+  $('bench').classList.toggle('stale',s!=='live');
+  $('foot').textContent=(S.port?'Puerto: '+S.info+', '+BAUD+' baudios.':'Sin puerto abierto.')+(S.line?' Último mensaje: '+S.line:'');
+}
+
+/* ---------- Termómetro y cilindro ---------- */
+const yT=v=>262-v/50*228,yH=v=>298-v/100*270;
+function ticks(id,max,step,every,y,x0,x1,x2,xt){
+  let h='';
+  for(let v=0;v<=max;v+=step){const M=(v/step)%every===0,yy=y(v);
+    h+=`<line x1="${x0}" x2="${M?x2:x1}" y1="${yy}" y2="${yy}"/>`;
+    if(M)h+=`<text x="${xt}" y="${yy+4}">${v}</text>`;}
+  $(id).innerHTML=h;
+}
+ticks('tTicks',50,2,5,yT,80,84,90,94);
+ticks('hTicks',100,10,2,yH,90,95,100,104);
+function gauges(t,h){
+  const a=Math.min(50,Math.max(0,t)),b=Math.min(100,Math.max(0,h));
+  $('tMerc').style.y=yT(a)+'px';$('tMerc').style.height=(292-yT(a))+'px';
+  $('hWater').style.y=yH(b)+'px';$('hWater').style.height=(312-yH(b))+'px';
+  $('hSurf').style.transform='translateY('+yH(b)+'px)';
+}
+gauges(0,0);
+
+function readout(){
+  const{t,h}=S.last;
+  $('bench').classList.remove('empty');
+  $('tVal').textContent=nf.format(t);$('hVal').textContent=nf.format(h);
+  $('tNote').textContent=t<0||t>50?'Fuera del rango del DHT11':t<18?'Fresco':t<=27?'Templado':t<=33?'Cálido':'Caluroso';
+  $('hNote').textContent=h<20||h>90?'Fuera del rango del DHT11':h<30?'Ambiente seco':h<=60?'Humedad confortable':'Ambiente húmedo';
+  gauges(t,h);
+  document.title=nf.format(t)+' °C, '+nf.format(h)+' % | Monitor DHT11';
+}
+
+/* ---------- Gráfica ---------- */
+function chart(){
+  const cv=$('chart'),box=cv.parentElement,w=box.clientWidth,h=box.clientHeight,r=devicePixelRatio||1;
+  if(!w||!h)return;
+  cv.width=w*r;cv.height=h*r;
+  const c=cv.getContext('2d');c.setTransform(r,0,0,r,0,0);
+  const cs=getComputedStyle(document.documentElement),v=n=>cs.getPropertyValue(n).trim();
+  c.font='12px '+getComputedStyle(document.body).fontFamily;
+  const d=S.data;
+  if(!d.length){c.fillStyle=v('--soft');c.textAlign='center';c.fillText('La gráfica aparece cuando llega la primera lectura.',w/2,h/2);return}
+  const P={l:44,r:44,t:12,b:26},W=w-P.l-P.r,H=h-P.t-P.b,end=d[d.length-1].ts;
+  let start=Math.max(d[0].ts,end-300000);if(end-start<30000)start=end-30000;
+  const vis=d.filter(p=>p.ts>=start);
+  const rng=(k,span)=>{let lo=Math.min(...vis.map(p=>p[k])),hi=Math.max(...vis.map(p=>p[k]));if(hi-lo<span){const m=(lo+hi)/2;lo=m-span/2;hi=m+span/2}return[lo,hi]};
+  const R={t:rng('t',4),h:rng('h',8)};
+  const X=ts=>P.l+(ts-start)/(end-start)*W,Y=(k,val)=>P.t+H-(val-R[k][0])/(R[k][1]-R[k][0])*H;
+  c.lineWidth=1;c.textBaseline='middle';
+  for(let i=0;i<=4;i++){
+    const y=P.t+H*i/4,f=1-i/4;
+    c.strokeStyle=v('--line');c.beginPath();c.moveTo(P.l,y);c.lineTo(w-P.r,y);c.stroke();
+    c.textAlign='right';c.fillStyle=v('--hot');c.fillText(+(R.t[0]+(R.t[1]-R.t[0])*f).toFixed(1),P.l-8,y);
+    c.textAlign='left';c.fillStyle=v('--cool');c.fillText(+(R.h[0]+(R.h[1]-R.h[0])*f).toFixed(1),w-P.r+8,y);
+  }
+  const tm=ts=>new Date(ts).toLocaleTimeString('es-CO',{hour12:false});
+  c.textBaseline='alphabetic';c.fillStyle=v('--soft');
+  c.textAlign='left';c.fillText(tm(start),P.l,h-6);c.textAlign='right';c.fillText(tm(end),w-P.r,h-6);
+  [['t','--hot'],['h','--cool']].forEach(([k,col])=>{
+    c.beginPath();vis.forEach((p,i)=>i?c.lineTo(X(p.ts),Y(k,p[k])):c.moveTo(X(p.ts),Y(k,p[k])));
+    c.strokeStyle=v(col);c.lineWidth=2.5;c.lineJoin='round';c.stroke();
+    const q=vis[vis.length-1];c.beginPath();c.arc(X(q.ts),Y(k,q[k]),4,0,7);c.fillStyle=v(col);c.fill();
+  });
+}
+
+/* ---------- Lectura del puerto serie ---------- */
+function parse(l){
+  const m=l.match(/temp\D*?(-?\d+(?:[.,]\d+)?)\D+?hum\D*?(\d+(?:[.,]\d+)?)/i)||l.match(/^(-?\d+(?:[.,]\d+)?)\s*[,;\t]\s*(\d+(?:[.,]\d+)?)$/);
+  if(!m)return null;
+  const t=parseFloat(m[1].replace(',','.')),h=parseFloat(m[2].replace(',','.'));
+  return t>-40&&t<85&&h>=0&&h<=100?{t,h}:null;
+}
+function line(raw){
+  const l=raw.trim();if(!l)return;
+  S.lines++;S.line=l;
+  const p=parse(l);
+  if(p){
+    S.got=true;S.lastAt=Date.now();S.errRun=0;S.last=p;
+    S.data.push({ts:S.lastAt,t:p.t,h:p.h});if(S.data.length>900)S.data.shift();
+    readout();chart();
+  }else if(/error/i.test(l))S.errRun++;
+  ui();
+}
+function ingest(s){
+  S.buf+=s;
+  const parts=S.buf.split(/\r\n|\n|\r/);
+  S.buf=parts.pop().slice(-500);
+  parts.forEach(line);
+}
+async function loop(p){
+  try{
+    const dec=new TextDecoderStream(),closed=p.readable.pipeTo(dec.writable).catch(()=>{});
+    const reader=dec.readable.getReader();S.reader=reader;
+    try{for(;;){const{value,done}=await reader.read();if(done)break;if(value)ingest(value)}}catch(e){}
+    try{reader.releaseLock()}catch(e){}
+    await closed;
+  }catch(e){}
+  const lost=S.keep;S.keep=false;
+  try{await p.close()}catch(e){}
+  S.port=null;S.reader=null;
+  if(lost)S.note='Se perdió la conexión con el ESP32. Revisa el cable USB y vuelve a conectarlo.';
+  ui();
+}
+async function open(p){
+  if(S.busy||S.port)return false;
+  S.busy=true;S.err='';S.note='';ui();
+  try{await p.open({baudRate:BAUD})}
+  catch(e){S.busy=false;S.err='No se pudo abrir el puerto. Cierra el Monitor Serie de Arduino u otro programa que lo esté usando y vuelve a intentar.';ui();return false}
+  const i=p.getInfo?p.getInfo():{};
+  S.info=CHIPS[i.usbVendorId]||'Puerto serie USB';
+  Object.assign(S,{port:p,busy:false,keep:true,buf:'',lines:0,errRun:0,got:false,openAt:Date.now()});
+  S.task=loop(p);ui();return true;
+}
+async function disconnect(){
+  S.keep=false;
+  try{await S.reader.cancel()}catch(e){}
+  await S.task;
+}
+
+$('btn').onclick=async()=>{
+  if(S.port)return disconnect();
+  S.err='';S.note='';
+  try{await open(await navigator.serial.requestPort())}
+  catch(e){if(e.name!=='NotFoundError')S.err=e.message;ui()}
+};
+
+if(supported){
+  /* Detección automática: puertos ya autorizados antes */
+  navigator.serial.addEventListener('connect',e=>setTimeout(()=>open(e.target),500));
+  navigator.serial.addEventListener('disconnect',e=>{if(e.target===S.port&&S.reader)S.reader.cancel().catch(()=>{})});
+  navigator.serial.getPorts().then(async ps=>{for(const p of ps)if(await open(p))break}).catch(()=>{});
+}
+new ResizeObserver(chart).observe($('chart').parentElement);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',chart);
+setInterval(ui,1000);
+ui();chart();
+})();
+</script>
+</body>
+</html>
